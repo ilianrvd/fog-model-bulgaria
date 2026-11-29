@@ -42,6 +42,11 @@ jobs:
           D2_SOIL_MAX_KHR: "0.5"
         run: python run_operational.py
 
+      # manifest.json за портала (docs/manifest.md); влиза в същия commit. Не проваля пускането.
+      - name: Portal manifest
+        continue-on-error: true
+        run: python manifest_json.py docs
+
       - name: Commit and push results
         run: |
           git config user.name  "github-actions[bot]"
