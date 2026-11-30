@@ -1,0 +1,40 @@
+{
+ "schema": "portal.manifest/1.0",
+ "generated_at": "2026-11-30T18:16:29Z",
+ "source": "fog-model-bulgaria",
+ "id": "fog-model-bulgaria",
+ "name": {
+  "bg": "Модел за мъгла",
+  "en": "Fog model"
+ },
+ "description": {
+  "bg": "Нощна прогноза за мъгла за петте летища, 18Z → 06Z",
+  "en": "Overnight fog forecast for five airports, 18Z to 06Z"
+ },
+ "url": "https://ilianrvd.github.io/fog-model-bulgaria/",
+ "repo": "https://github.com/ilianrvd/fog-model-bulgaria",
+ "status": "experimental",
+ "cadence_min": 1440,
+ "daily_at_utc": "18:15",
+ "run": {
+  "init": "2026-11-30T18:00:00Z"
+ },
+ "products": [
+  {
+   "id": "fog",
+   "path": "data/fog.json",
+   "format": "json",
+   "cadence_min": 1440,
+   "generated_at": "2026-11-30T18:15:57Z",
+   "data_time": "2026-11-30T18:00:00Z",
+   "airports_ok": [
+    "LBBG",
+    "LBGO",
+    "LBPD",
+    "LBSF",
+    "LBWN"
+   ],
+   "airports_error": []
+  }
+ ]
+}
