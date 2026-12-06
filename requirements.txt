@@ -1,4 +1,9 @@
-numpy
-scipy
-matplotlib
-requests
+# Upper bounds: a new major must not reach the scheduled run by itself
+# (nowcasting-public, pysteps 2.0, 2026-12-05).
+# Raise a bound only in a PR, after the weekly probe (deps-probe.yml) passes with it.
+# Versions in use on 2026-12-06 (Python 3.11): numpy 2.4.6, scipy 1.17.1,
+# matplotlib 3.11.2, requests 2.34.2.
+numpy>=2,<3
+scipy>=1.13,<2
+matplotlib>=3.9,<4
+requests>=2.31,<3
