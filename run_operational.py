@@ -239,21 +239,31 @@ def main():
     run_time = now_utc.strftime("%Y-%m-%d %H:%M UTC")
     print(f"\n[FOG NOWCAST] {run_time}")
 
-    # METAR от OGIMET (по-надеждно от GitHub Actions)
+    # METAR: от airport-nowcast (собственик на METAR на живо от 06.12.2026, portal_metar.py);
+    # летище без свеж METAR там (≤ 35 мин) се допълва от OGIMET, както досега.
     import datetime as _dt_mod
     _now = _dt_mod.datetime.now(_dt_mod.timezone.utc)
     _date = _now.strftime("%Y-%m-%d")
     _hour = _now.hour
-    # Паралелно изтегляне на METAR за всички летища (~25s вместо 125s)
-    all_obs = fetch_all_ogimet_parallel(ALL_AIRPORTS, _date,
-                                         hour0=max(_hour-2, 0), hours=3)
     metars = {}
-    for icao in ALL_AIRPORTS:
-        obs = all_obs.get(icao, [])
-        if obs:
-            best = min(obs, key=lambda o: abs(int(o["time"][11:13]) - _hour))
-            metars[icao] = best.get("raw", "")
-            print(f"[METAR] {icao}: {metars[icao][:60]}")
+    try:
+        from portal_metar import latest_metars
+        metars = latest_metars(ALL_AIRPORTS, _now)
+        for icao, raw in metars.items():
+            print(f"[METAR airport-nowcast] {icao}: {raw[:60]}")
+    except Exception as e:
+        print(f"[METAR airport-nowcast] ⚠ {e} — OGIMET за всички летища")
+    missing = [icao for icao in ALL_AIRPORTS if icao not in metars]
+    if missing:
+        # Паралелно изтегляне на METAR (~25s вместо 125s)
+        all_obs = fetch_all_ogimet_parallel(missing, _date,
+                                             hour0=max(_hour-2, 0), hours=3)
+        for icao in missing:
+            obs = all_obs.get(icao, [])
+            if obs:
+                best = min(obs, key=lambda o: abs(int(o["time"][11:13]) - _hour))
+                metars[icao] = best.get("raw", "")
+                print(f"[METAR OGIMET] {icao}: {metars[icao][:60]}")
 
     # Модел за всяко летище
     import time as _time_op
