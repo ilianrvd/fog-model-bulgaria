@@ -480,6 +480,11 @@ def compute_forecast_changes(hourly_profiles: list, hours: int = 6) -> tuple:
     return dT850_max, dV_max, dT_col_max, dqv_max
 
 
+# Праг на приземния вятър (kt) за DYNAMIC при диагнозата на режима.
+# 13.12.2026 (Илиан): динамиката е над 4.9 kt (до тогава 4 m/s ≈ 7.8 kt).
+DYN_WIND_KT = 4.9
+
+
 def diagnose_regime(profile: dict, metar: dict, cfg: dict) -> tuple:
     """
     Определя синоптичния режим от текущото състояние И прогнозните профили.
@@ -492,8 +497,14 @@ def diagnose_regime(profile: dict, metar: dict, cfg: dict) -> tuple:
 
     Връща: (режим: str, tau: int|None, причина: str)
     """
-    # Приземен вятър от METAR
-    V_sfc = (metar.get("wind_speed") or 0) * 0.5144   # kt → m/s
+    # Приземен вятър от METAR. При оперативния старт wind_speed_1h е средният
+    # вятър от METAR за последния час (portal_metar.mean_wind_kt): единично
+    # съобщение със затишие не обявява тиха нощ (LBSF 12.12.2026 18Z: 04 kt
+    # между 09–10 kt преди и 08–12 kt след → RADIATIVE цяла нощ, фалшива мъгла).
+    V_kt = metar.get("wind_speed_1h")
+    if V_kt is None:
+        V_kt = metar.get("wind_speed") or 0
+    V_sfc = V_kt * 0.5144   # kt → m/s
 
     # Промени в следващите 6h от ICON
     hourly = profile.get("hourly_profiles", [])
@@ -505,9 +516,12 @@ def diagnose_regime(profile: dict, metar: dict, cfg: dict) -> tuple:
     # ── Синоптични сигнали → DYNAMIC ──
     # Само T850 и вятър — надеждни индикатори за синоптична промяна.
 
-    # Текущ силен вятър → радиационна мъгла е невъзможна
-    if V_sfc > 4.0:
-        return "dynamic", 10800, f"Текущ V={V_sfc:.1f}m/s > 4m/s → радиационна мъгла невъзможна"
+    # Текущ вятър над DYN_WIND_KT → динамичен режим
+    # (до 13.12.2026 прагът беше 4 m/s ≈ 7.8 kt; решение на Илиан: над 4.9 kt).
+    # Крайбрежната лента 3–4 m/s остава за ADVECTIVE по-долу, както досега.
+    coastal_band = bool(cfg.get("coastal")) and 3.0 < V_sfc <= 4.0
+    if V_kt > DYN_WIND_KT and not coastal_band:
+        return "dynamic", 10800, f"Текущ V={V_kt:.1f}kt > {DYN_WIND_KT}kt → динамичен режим"
 
     # Р3: Decoupling gate — при силна котловинна инверсия ΔT850 не стига долу
     # Инверсията изолира котловината от свободната атмосфера
@@ -666,14 +680,14 @@ def reassess_regime(current_regime: str, current_tau, pending_regime,
     # D4 FIX / v20: при летищата с gust_regime (LBWN, LBBG, LBGO) се
     # подава текущият ICON приземен вятър през двойния критерий
     # вятър+порив. Останалите (LBSF, LBPD) — замразеният стартов METAR,
-    # НЕ празен {} (иначе V_sfc=0 и правилата „V > 4 m/s → dynamic" и
+    # НЕ празен {} (иначе V_sfc=0 и правилата „V > DYN_WIND_KT → dynamic" и
     # „крайбрежно + V > 3 m/s → advective" никога не се задействат).
     # Историята на решенията — виж коментарите в AIRPORT_CONFIG.
     if cfg.get("gust_regime"):
         #   RADIATIVE/ADVECTIVE → DYNAMIC :  V >= 4kt И Gust >= 8kt
         #   DYNAMIC → RADIATIVE           :  V <  4kt И Gust <  8kt
         #   смесено                       :  запазва текущия режим
-        # 20.0 е SENTINEL (=10.3 m/s > прага 4 m/s в diagnose_regime),
+        # 20.0 е SENTINEL (> прага DYN_WIND_KT в diagnose_regime),
         # а не измерена стойност — начин да се форсира DYNAMIC; 0.0 —
         # начин да се форсира излизане. Fallback към реалния вятър,
         # ако поривът липсва.
@@ -686,6 +700,7 @@ def reassess_regime(current_regime: str, current_tau, pending_regime,
         _v_thr, _g_thr = cfg.get("gust_thresholds", (4.0, 8.0))
 
         metar_reassess = dict(metar_dict)
+        metar_reassess.pop("wind_speed_1h", None)   # тук решава ICON вятърът
         if _gust_kt is None:
             metar_reassess["wind_speed"] = _cur_wspd_kt
         elif current_regime == "dynamic":
