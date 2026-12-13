@@ -133,7 +133,7 @@ def fetch_icon_operational(icao, date_str, hour0, attempts=5):
     raise RuntimeError(f"ICON недостъпен за {icao}: {last}")
 
 
-def run_airport(icao, metar_raw, hours=12, dt=60, profile=None, now=None):
+def run_airport(icao, metar_raw, hours=12, dt=60, profile=None, now=None, wind_1h=None):
     """
     Един оперативен пробег. Начално състояние и режимен автомат —
     ОБЩИТЕ функции от run_case.py, т.е. верифицираният модел.
@@ -153,6 +153,8 @@ def run_airport(icao, metar_raw, hours=12, dt=60, profile=None, now=None):
     metar_dict = {}
     if metar_raw:
         metar_dict = parse_metar(metar_raw)
+        if wind_1h is not None:
+            metar_dict["wind_speed_1h"] = wind_1h   # само за режима (diagnose_regime)
         profile    = apply_metar_correction(profile, metar_dict)
     else:
         profile.setdefault("ql_init", np.zeros_like(profile["T"]))
@@ -245,12 +247,12 @@ def main():
     _now = _dt_mod.datetime.now(_dt_mod.timezone.utc)
     _date = _now.strftime("%Y-%m-%d")
     _hour = _now.hour
-    metars = {}
+    metars, winds_1h = {}, {}
     try:
-        from portal_metar import latest_metars
-        metars = latest_metars(ALL_AIRPORTS, _now)
+        from portal_metar import latest_metars_and_wind
+        metars, winds_1h = latest_metars_and_wind(ALL_AIRPORTS, _now)
         for icao, raw in metars.items():
-            print(f"[METAR airport-nowcast] {icao}: {raw[:60]}")
+            print(f"[METAR airport-nowcast] {icao}: {raw[:60]}  вятър 1 ч {winds_1h.get(icao, float('nan')):.1f} kt")
     except Exception as e:
         print(f"[METAR airport-nowcast] ⚠ {e} — OGIMET за всички летища")
     missing = [icao for icao in ALL_AIRPORTS if icao not in metars]
@@ -273,7 +275,7 @@ def main():
     for icao in ALL_AIRPORTS:
         print(f"\n--- {icao} ---")
         try:
-            history, regime, reason, regime_hourly = run_airport(icao, metars.get(icao))
+            history, regime, reason, regime_hourly = run_airport(icao, metars.get(icao), wind_1h=winds_1h.get(icao))
             min_vis = min(r["vis_sfc"] for r in history)
             min_t   = next(r["hour_utc"] for r in history if r["vis_sfc"] == min_vis)
             fog_h   = sum(1 for r in history if r["vis_sfc"] < 1000)
